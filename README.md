@@ -16,7 +16,7 @@ Content management microservice for the iQ Key Value Platform. Provides centrali
 
 The CMS service owns content management for the platform:
 
-- **Static page management** — create, edit, and publish static pages (legal, marketing, landing pages, etc.) with support for publishing statuses (draft/published) and page templates
+- **Static page management** — create, edit, and publish static pages (legal, marketing, landing pages, etc.) with publishing statuses (`DRAFT`, `PUBLISHED`, `SCHEDULED`) and page templates
 - **Full multi-language support** — locale-based content with fallback to English (en-US), ensuring content is always available
 - **Hierarchical content structure** — parent/child page relationships with clean, SEO-friendly slugs
 - **SEO-friendly metadata** — per-page SEO fields including title, description, Open Graph tags, and canonical URLs
@@ -34,44 +34,68 @@ The CMS service owns content management for the platform:
 
 Base path: `/api/v1/cms`
 
-### Pages (Public)
+### Pages (Public) — `/api/v1/cms/pages`
 
-| Method | Path            | Auth                    | Description                                                         |
-| ------ | --------------- | ----------------------- | ------------------------------------------------------------------- |
-| `GET`  | `/pages`        | None, `X-Tenant-ID` req | List all published pages with en-US fallback for requested locale   |
-| `GET`  | `/pages/{slug}` | None, `X-Tenant-ID` req | Get published page by slug with en-US fallback for requested locale |
+No authentication. Tenant is read from the `X-Tenant-ID` request header. Locale comes from the `Accept-Language` header, or is overridden with the `?locale=` query parameter (e.g. `fr-FR`). All lookups apply an English (`en-US`) fallback.
 
-### Pages (Platform Admin)
+| Method | Path            | Auth                    | Description                                                           |
+| ------ | --------------- | ----------------------- | --------------------------------------------------------------------- |
+| `GET`  | `/pages`        | None, `X-Tenant-ID` req | List published pages for the resolved locale (en-US fallback)         |
+| `GET`  | `/pages/{slug}` | None, `X-Tenant-ID` req | Get a published page by slug for the resolved locale (en-US fallback) |
 
-| Method   | Path                            | Auth                 | Description                |
-| -------- | ------------------------------- | -------------------- | -------------------------- |
-| `GET`    | `/admin/{tenantKey}/pages`      | JWT `PLATFORM_ADMIN` | List all pages (paginated) |
-| `GET`    | `/admin/{tenantKey}/pages/{id}` | JWT `PLATFORM_ADMIN` | Get page by ID             |
-| `POST`   | `/admin/{tenantKey}/pages`      | JWT `PLATFORM_ADMIN` | Create a new page          |
-| `PUT`    | `/admin/{tenantKey}/pages/{id}` | JWT `PLATFORM_ADMIN` | Update an existing page    |
-| `DELETE` | `/admin/{tenantKey}/pages/{id}` | JWT `PLATFORM_ADMIN` | Delete a page              |
+### Pages (Tenant) — `/api/v1/cms/tenant/pages`
 
-## Events & Messaging
+Requires JWT authority `TENANT_OWNER` or `ADMIN`. The tenant is resolved automatically from the JWT `tenant_id` claim (no tenant path variable) — all operations are confined to the caller's schema.
 
-The CMS service publishes content lifecycle events to RabbitMQ for downstream consumption.
+| Method   | Path                      | Auth                       | Description                                            |
+| -------- | ------------------------- | -------------------------- | ------------------------------------------------------ |
+| `GET`    | `/tenant/pages`           | JWT `TENANT_OWNER`/`ADMIN` | List pages (paginated summary, `?limit=` & `?offset=`) |
+| `GET`    | `/tenant/pages/hierarchy` | JWT `TENANT_OWNER`/`ADMIN` | Flat list of pages for the parent-page picker          |
+| `GET`    | `/tenant/pages/{id}`      | JWT `TENANT_OWNER`/`ADMIN` | Get page by ID (all translations)                      |
+| `POST`   | `/tenant/pages`           | JWT `TENANT_OWNER`/`ADMIN` | Create a page                                          |
+| `PUT`    | `/tenant/pages/{id}`      | JWT `TENANT_OWNER`/`ADMIN` | Update a page                                          |
+| `DELETE` | `/tenant/pages/{id}`      | JWT `TENANT_OWNER`/`ADMIN` | Delete a page (published pages cannot be deleted)      |
 
-**Exchange**: `iqkv.events` (Topic)
+### Pages (Platform Admin) — `/api/v1/cms/admin/{tenantKey}/pages`
 
-### Page Events
+Requires JWT authority `PLATFORM_ADMIN`. Operates cross-tenant via the `{tenantKey}` path variable.
 
-| Routing Key        | Event Type         | Description                      |
-| ------------------ | ------------------ | -------------------------------- |
-| `cms.page.created` | `CMS_PAGE_CREATED` | New page created                 |
-| `cms.page.updated` | `CMS_PAGE_UPDATED` | Page content or metadata updated |
-| `cms.page.deleted` | `CMS_PAGE_DELETED` | Page deleted                     |
+| Method   | Path                                 | Auth                 | Description                                            |
+| -------- | ------------------------------------ | -------------------- | ------------------------------------------------------ |
+| `GET`    | `/admin/{tenantKey}/pages`           | JWT `PLATFORM_ADMIN` | List pages (paginated summary, `?limit=` & `?offset=`) |
+| `GET`    | `/admin/{tenantKey}/pages/hierarchy` | JWT `PLATFORM_ADMIN` | Flat list of pages for the parent-page picker          |
+| `GET`    | `/admin/{tenantKey}/pages/{id}`      | JWT `PLATFORM_ADMIN` | Get page by ID (all translations)                      |
+| `POST`   | `/admin/{tenantKey}/pages`           | JWT `PLATFORM_ADMIN` | Create a page                                          |
+| `PUT`    | `/admin/{tenantKey}/pages/{id}`      | JWT `PLATFORM_ADMIN` | Update a page                                          |
+| `DELETE` | `/admin/{tenantKey}/pages/{id}`      | JWT `PLATFORM_ADMIN` | Delete a page                                          |
+
+A page has a `slug`, an optional `parentId` (hierarchy), an optional `template`, a `status` (`DRAFT`, `PUBLISHED`, `SCHEDULED`), and one or more locale translations. An `en-US` translation is mandatory. A `PUBLISHED` page cannot be updated or deleted.
+
+See [docs/api/README.md](./docs/api/README.md) for request/response examples.
+
+## Messaging
+
+The CMS service is a **consumer** of platform lifecycle events — it does not publish page events.
+
+- **Exchange**: `iqkv.events` (topic, shared across services)
+- **Queue**: `iqkv.cms.tenant.provisioning`
+- **Dead-letter queue**: `iqkv.cms.tenant.provisioning.dlq` (via the `iqkv.dlx` exchange)
+
+| Routing Key      | Trigger                        | Consumer action                                |
+| ---------------- | ------------------------------ | ---------------------------------------------- |
+| `tenant.created` | New tenant provisioned by IAM  | Run Liquibase tenant migrations for the schema |
+| `tenant.updated` | Existing tenant updated by IAM | Replay (idempotent) tenant migrations          |
+
+`TenantProvisioningConsumer` runs the tenant Liquibase changelog against the CMS database. Rejected deliveries are not requeued immediately; after bounded retries (3 attempts) the message is dead-lettered to the DLQ. Messaging is disabled by default (`iqkv.messaging.rabbitmq.enabled=false`) and enabled per profile.
 
 ## Tech Stack
 
-- Java 25 / Spring Boot 4.2
+- Java 25 / Spring Boot (via `com.iqkv:boot-parent-pom`)
 - MyBatis 3.x (no JPA) + PostgreSQL 17
 - Liquibase for schema migrations
-- RabbitMQ for async event publishing
+- RabbitMQ (Spring AMQP) — consumes tenant provisioning events
 - Micrometer + Prometheus
+- springdoc-openapi (Swagger UI at `/swagger-ui.html`, JSON at `/api-docs`)
 
 ## Prerequisites
 
@@ -106,23 +130,24 @@ docker compose up -d
 
 ## Environment Variables
 
-| Variable                        | Default                             | Description                                       |
-| ------------------------------- | ----------------------------------- | ------------------------------------------------- |
-| `DB_HOST`                       | `localhost`                         | PostgreSQL host                                   |
-| `DB_PORT`                       | `5432`                              | PostgreSQL port                                   |
-| `DB_NAME`                       | `cms`                               | Database name                                     |
-| `DB_USERNAME`                   | `svc_cms_dba`                       | Database user                                     |
-| `DB_PASSWORD`                   | `svc_cms_dba`                       | Database password                                 |
-| `RABBITMQ_HOST`                 | `localhost`                         | RabbitMQ host                                     |
-| `RABBITMQ_PORT`                 | `5672`                              | RabbitMQ AMQP port                                |
-| `RABBITMQ_USERNAME`             | `svc_cms_rmq`                       | RabbitMQ user                                     |
-| `RABBITMQ_PASSWORD`             | `svc_cms_rmq`                       | RabbitMQ password                                 |
-| `JWT_PUBLIC_KEY_PATH`           | `classpath:keys/public.pem`         | Public key for validating IAM-issued JWTs         |
-| `ROLLOUT_MODE`                  | `MULTI_TENANT`                      | Platform mode: `MULTI_TENANT` or `SINGLE_TENANT`  |
-| `DEFAULT_TENANT_KEY`            | `platform`                          | Default tenant key for `SINGLE_TENANT` mode       |
-| `DEFAULT_TENANT_NAME`           | `Acme Corp.`                        | Display name for the default tenant               |
-| `BILLING_SERVICE_URI`           | `http://foundation-billing-service` | Billing service base URL for plan catalog refresh |
-| `BILLING_PLAN_REFRESH_INTERVAL` | `PT10M`                             | Plan catalog cache refresh cadence (ISO-8601)     |
+| Variable                        | Default                             | Description                                                            |
+| ------------------------------- | ----------------------------------- | ---------------------------------------------------------------------- |
+| `DB_HOST`                       | `localhost`                         | PostgreSQL host                                                        |
+| `DB_PORT`                       | `5432`                              | PostgreSQL port                                                        |
+| `DB_NAME`                       | `cmsservice`                        | Database name                                                          |
+| `DB_USERNAME`                   | `svc_cms_dba`                       | Database user                                                          |
+| `DB_PASSWORD`                   | `svc_cms_dba`                       | Database password                                                      |
+| `RABBITMQ_HOST`                 | `localhost`                         | RabbitMQ host                                                          |
+| `RABBITMQ_PORT`                 | `5672`                              | RabbitMQ AMQP port                                                     |
+| `RABBITMQ_USERNAME`             | `svc_cms_rmq`                       | RabbitMQ user                                                          |
+| `RABBITMQ_PASSWORD`             | `svc_cms_rmq`                       | RabbitMQ password                                                      |
+| `JWT_JWKS_URI`                  | _(blank)_                           | IAM JWKS endpoint (K8s); mutually exclusive with `JWT_PUBLIC_KEY_PATH` |
+| `JWT_PUBLIC_KEY_PATH`           | `classpath:keys/public.pem`         | Public key for validating IAM-issued JWTs (local dev / tests)          |
+| `ROLLOUT_MODE`                  | `MULTI_TENANT`                      | Platform mode: `MULTI_TENANT` or `SINGLE_TENANT`                       |
+| `DEFAULT_TENANT_KEY`            | `platform`                          | Default tenant key for `SINGLE_TENANT` mode                            |
+| `DEFAULT_TENANT_NAME`           | `Acme Corp.`                        | Display name for the default tenant                                    |
+| `BILLING_SERVICE_URI`           | `http://foundation-billing-service` | Billing service base URL for plan catalog refresh                      |
+| `BILLING_PLAN_REFRESH_INTERVAL` | `PT10M`                             | Plan catalog cache refresh cadence (ISO-8601)                          |
 
 Copy `.env.example` to `.env.local` (or `.env.uat` / `.env.prd`) and fill in production values.
 
@@ -161,32 +186,35 @@ Note: The root `compose.yaml` is for development purposes only and is self-conta
 
 ## Monitoring
 
+Metrics are provided by Spring Boot Actuator + Micrometer (`micrometer-registry-prometheus`) — standard JVM, HTTP server, DataSource and connection-pool instrumentation. No custom business metrics are registered.
+
 | Endpoint                   | Description                 |
 | -------------------------- | --------------------------- |
 | `GET /actuator/health`     | Liveness + readiness probes |
+| `GET /actuator/info`       | Build and app metadata      |
 | `GET /actuator/metrics`    | Application metrics         |
 | `GET /actuator/prometheus` | Prometheus scrape endpoint  |
 | `GET /swagger-ui.html`     | API documentation           |
 
-The service is instrumented with custom business metrics:
-
-- **Content Management**: `cms_pages_total`, `cms_pages_published_total`
-- **System Health**: `cms_events_published_total`
-
 ## Project Structure
 
 ```
-src/main/java/com/iqkv/foundation/cms/
-├── page/                  # Page management — CRUD, publishing status, multi-language, hierarchical structure
-│   ├── dto/               # Page request/response DTOs
-│   ├── Page.java          # Page entity
-│   ├── PageTranslation.java # Page translation entity
-│   ├── PageService.java   # Page service interface
-│   ├── PageServiceImpl.java # Page service implementation
-│   └── PageMapper.java    # MyBatis mapper interface
-├── tenancy/               # Tenant context extraction, schema routing
-├── shared/                # Common exceptions, utilities
-└── infrastructure/        # Spring config, security, MyBatis, RabbitMQ setup
+src/main/java/com/iqkv/foundation/cmsservice/
+├── CmsApplication.java     # Spring Boot entry point
+├── page/                   # Page management — CRUD, publishing status, multi-language, hierarchical structure
+│   ├── dto/                # PageDtos, PageDtoMapper, PageSummaryRow, PageHierarchyRow
+│   ├── Page.java           # Page entity
+│   ├── PageTranslation.java # Page translation entity (locale + SEO fields)
+│   ├── PageStatus.java     # DRAFT | PUBLISHED | SCHEDULED
+│   ├── PageService.java    # Page service interface
+│   ├── PageServiceImpl.java # Page service implementation (locale fallback chain)
+│   ├── PageMapper.java     # MyBatis mapper interface
+│   ├── PageRestResource.java       # Public read API (X-Tenant-ID)
+│   ├── TenantPageRestResource.java # Tenant-scoped management API (JWT tenant_id)
+│   └── AdminPageRestResource.java  # Platform-admin management API (tenantKey path)
+├── tenancy/                # TenantExtractionFilter — resolves tenant from X-Tenant-ID / JWT claim
+├── shared/                 # Exceptions (PageNotFoundException, InvalidPlatformModeException, ...)
+└── infrastructure/         # Spring config, security, MyBatis, RabbitMQ setup
 ```
 
 ## License
