@@ -29,16 +29,19 @@ WORKDIR /app
 
 # Copy pom.xml first for dependency caching
 COPY pom.xml .
+# Settings file copied from the workspace by the CI step before docker build.
+# Points all resolution at the Nexus public group mirror — no credentials needed for download.
+COPY maven-settings.xml .
 
 # Download dependencies (JVM + AOT compile deps)
-RUN mvn dependency:go-offline -B -Pproduction
+RUN mvn dependency:go-offline -B -Pproduction -s /app/maven-settings.xml
 
 # Copy source and native-image hints
 COPY src src
 
 # Run Spring AOT processing + GraalVM native-image compilation
 # -Pproduction activates: spring-boot process-aot + native-maven-plugin compile-no-fork
-RUN mvn -Pproduction -DskipTests -B package
+RUN mvn -Pproduction -DskipTests -B package -s /app/maven-settings.xml
 
 # ---------------------------------------------------------------------------
 # Stage 2: Runtime — minimal distroless image (no shell, no package manager)
