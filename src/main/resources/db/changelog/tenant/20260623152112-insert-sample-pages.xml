@@ -5,7 +5,7 @@
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
             http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.33.xsd">
 
-    <changeSet id="20260623000000-insert-sample-pages" author="iqkv" context="demo">
+    <changeSet id="20260623152112-insert-sample-pages" author="iqkv" context="demo">
         <insert tableName="page">
             <column name="id" valueComputed="gen_random_uuid()"/>
             <column name="slug" value="home"/>
