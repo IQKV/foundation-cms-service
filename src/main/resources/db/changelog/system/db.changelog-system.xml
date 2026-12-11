@@ -7,6 +7,6 @@
 
     <!-- No system-level tables for CMS service yet -->
 
-    <include file="db/changelog/system/20260622135320-create-shedlock-table.xml"/>
+    <include file="db/changelog/system/20250510192753-create-shedlock-table.xml"/>
 
 </databaseChangeLog>
