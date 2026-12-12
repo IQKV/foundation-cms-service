@@ -21,7 +21,7 @@
         "cz-conventional-changelog": "^3.3.0",
         "glob": "^13.0.7",
         "husky": "9.1.7",
-        "lint-staged": "^17.6.3",
+        "lint-staged": "^17.7.0",
         "oxfmt": "^0.82.0",
         "oxlint": "^1.97.0",
         "oxlint-tsgolint": "^0.23.0",
