@@ -26,7 +26,6 @@
         "oxlint": "^1.97.0",
         "oxlint-tsgolint": "^0.23.0",
         "release-it": "^20.2.1",
-        "release-it-pnpm": "^4.6.6",
         "sort-package-json": "^4.1.0",
         "stylelint": "^18.2.0",
         "stylelint-config-standard-scss": "^18.0.0",
