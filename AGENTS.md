@@ -26,7 +26,9 @@ foundation-cms-service/
 │   │   │       │   │   ├── RabbitMQConfig.java
 │   │   │       │   │   ├── GlobalExceptionHandler.java
 │   │   │       │   │   ├── RolloutMode.java
-│   │   │       │   │   └── AllTenantsKeyProvider.java
+│   │   │       │   │   ├── AllTenantsKeyProvider.java
+│   │   │       │   │   ├── ShedLockConfig.java
+│   │   │       │   │   └── MessageSourceConfig.java
 │   │   │       │   ├── security/
 │   │   │       │   │   ├── CorrelationIdFilter.java
 │   │   │       │   │   └── JwtClaimNames.java
@@ -51,7 +53,8 @@ foundation-cms-service/
 │   │   │       ├── shared/
 │   │   │       │   ├── exception/
 │   │   │       │   │   ├── PageNotFoundException.java
-│   │   │       │   │   └── InvalidPlatformModeException.java
+│   │   │       │   │   ├── InvalidPlatformModeException.java
+│   │   │       │   │   └── ResourceNotFoundException.java
 │   │   │       │   └── util/
 │   │   │       └── tenancy/
 │   │   │           └── TenantExtractionFilter.java
