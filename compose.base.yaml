@@ -133,7 +133,7 @@ services:
       MAIL_PORT: 1025
       MAIL_USERNAME: ""
       MAIL_PASSWORD: ""
-      MAIL_FROM: noreply@iqkv.dev
+      MAIL_FROM: noreply@iqkv.com
       MAIL_REPLY_TO: ""
 
       # Security / JWT
