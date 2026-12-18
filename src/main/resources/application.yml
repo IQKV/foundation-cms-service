@@ -111,13 +111,6 @@ iqkv:
       # Path to the RSA public key PEM. Accepts classpath: (tests) or file: resources.
       public-key-path: ${JWT_PUBLIC_KEY_PATH:classpath:keys/public.pem}
   tenancy:
-    # Default tenant key for SINGLE_TENANT mode (optional)
-    # If not provided, will be resolved from database or auto-generated
-    # Format: 8-character NanoID using alphabet [a-z0-9]
-    # Example: abc12345
-    default-tenant-key: platform
-    # Display name for the default tenant in SINGLE_TENANT mode
-    default-tenant-name: ${DEFAULT_TENANT_NAME:Acme Corp.}
     schema-prefix: t_
     default-schema: public
     provisioning-timeout: PT10M
