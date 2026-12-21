@@ -1,6 +1,6 @@
-> ## What is this service all about?
+> ## What is this template all about?
 >
-> Content management microservice for the iQ Key Value Platform. Provides centralized page management with a hierarchical content structure and multi-language support (with en-US fallback).
+> A production-ready starter kit that comes with the routine checks already in place — CI build, commit-message and pull-request title validation, and automated dependency updates. It lets you start from working functionality rather than wiring the basics from scratch.
 
 ---
 
