@@ -1,14 +1,10 @@
-> ## 🤔 What is this service all about?
+> ## What is this service all about?
 >
-> - Content management microservice for the iQ Key Value Platform.
-> - Centralized page management with hierarchical content structure and multi-language support (with en-US fallback).
-> - Quick-start documentation
-> - Manage issues with 20+ issue labels.
-> - Make community healthier with all the guides like code of conduct, contributing, support, security...
+> Content management microservice for the iQ Key Value Platform. Provides centralized page management with a hierarchical content structure and multi-language support (with en-US fallback).
 
 ---
 
-# 📄 iQ Key Value CMS Service
+# iQ Key Value CMS Service
 
 Content management microservice for the iQ Key Value Platform. Provides centralized page management with hierarchical content structure, multi-language support (with en-US fallback), and tenant isolation.
 
@@ -217,12 +213,12 @@ src/main/java/com/iqkv/foundation/cmsservice/
 └── infrastructure/         # Spring config, security, MyBatis, RabbitMQ setup
 ```
 
-## License
-
-This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
-
 ## Contributing
 
 Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 
 > See [AGENTS.md](AGENTS.md) for repository structure, DDD patterns, and agent guidelines.
+
+## License
+
+This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.

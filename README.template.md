@@ -1,4 +1,4 @@
-# Foundation CMS Service 📄
+# Foundation CMS Service
 
 Content management microservice for the Key Value Platform. Provides centralized page management with hierarchical content structure, multi-language support with en-US fallback, and tenant isolation.
 
@@ -203,17 +203,13 @@ src/main/java/com/iqkv/foundation/cmsservice/
 └── infrastructure/         # Spring config, security, MyBatis, RabbitMQ setup
 ```
 
-## License
-
-This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
-
 ## Contributing
 
 Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 
 ---
 
-## 🧩 Boilerplate Architecture
+## Boilerplate Architecture
 
 - **Persistence**: MyBatis with XML mappers + PostgreSQL; Liquibase manages schema migrations (tenant-specific tables)
 - **Messaging**: RabbitMQ consumer for tenant provisioning events; `iqkv.messaging.rabbitmq.enabled` toggle — disabled in base, enabled per profile
@@ -224,3 +220,7 @@ Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of 
 - **Quality Tools**: Checkstyle, JaCoCo (60% gate), ArchUnit, commit convention enforcement
 
 > See [AGENTS.md](AGENTS.md) for repository structure, DDD patterns, and agent guidelines.
+
+## License
+
+This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
