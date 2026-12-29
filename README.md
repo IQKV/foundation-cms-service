@@ -6,18 +6,12 @@
 
 # iQ Key Value CMS Service
 
-Content management microservice for the iQ Key Value Platform. Provides centralized page management with hierarchical content structure, multi-language support (with en-US fallback), and tenant isolation.
+Content management microservice for the iQ Key Value Platform. Provides centralized page
+management with hierarchical content structure, multi-language support (with en-US
+fallback), and tenant isolation.
 
-## About
-
-The CMS service owns content management for the platform:
-
-- **Static page management** — create, edit, and publish static pages (legal, marketing, landing pages, etc.) with publishing statuses (`DRAFT`, `PUBLISHED`, `SCHEDULED`) and page templates
-- **Full multi-language support** — locale-based content with fallback to English (en-US), ensuring content is always available
-- **Hierarchical content structure** — parent/child page relationships with clean, SEO-friendly slugs
-- **SEO-friendly metadata** — per-page SEO fields including title, description, Open Graph tags, and canonical URLs
-- **Tenant isolation** — schema-per-tenant architecture ensuring complete data separation between tenants
-- **Observability** — instrumented with Micrometer for Prometheus metrics
+![CI](https://img.shields.io/github/actions/workflow/status/IQKV/foundation-cms-service/build-maven-project.yml?label=CI)
+![License](https://img.shields.io/github/license/IQKV/foundation-cms-service)
 
 ## Quick Links
 
@@ -26,72 +20,93 @@ The CMS service owns content management for the platform:
 - [Deployment Guide](./docs/deployment/README.md)
 - [Contributing Guidelines](.github/CONTRIBUTING.md)
 
+---
+
+## What this service does
+
+The CMS service manages static content pages for the platform — legal documents, marketing
+pages, landing pages, and anything else a tenant wants to publish under their domain.
+
+Pages have a publishing lifecycle (`DRAFT`, `PUBLISHED`, `SCHEDULED`), an optional parent
+for hierarchical structure, SEO metadata fields (title, description, Open Graph tags,
+canonical URL), and one or more locale translations. An `en-US` translation is mandatory;
+every read falls back to it when the requested locale has no content. A `PUBLISHED` page
+cannot be updated or deleted.
+
+Tenant isolation is enforced at the schema level — each tenant's pages live in their own
+database schema. When IAM provisions a new tenant, the CMS receives a `tenant.created`
+event over RabbitMQ and runs the tenant Liquibase migrations automatically.
+
+---
+
 ## API
 
 Base path: `/api/v1/cms`
 
 ### Pages (Public) — `/api/v1/cms/pages`
 
-No authentication. Tenant is read from the `X-Tenant-ID` request header. Locale comes from the `Accept-Language` header, or is overridden with the `?locale=` query parameter (e.g. `fr-FR`). All lookups apply an English (`en-US`) fallback.
+No authentication. Tenant is read from `X-Tenant-ID`. Locale comes from `Accept-Language`
+or the `?locale=` query parameter. All lookups apply an en-US fallback.
 
-| Method | Path            | Auth                    | Description                                                           |
-| ------ | --------------- | ----------------------- | --------------------------------------------------------------------- |
-| `GET`  | `/pages`        | None, `X-Tenant-ID` req | List published pages for the resolved locale (en-US fallback)         |
-| `GET`  | `/pages/{slug}` | None, `X-Tenant-ID` req | Get a published page by slug for the resolved locale (en-US fallback) |
+| Method | Path            | Auth                    | Description                                          |
+| ------ | --------------- | ----------------------- | ---------------------------------------------------- |
+| `GET`  | `/pages`        | None, `X-Tenant-ID` req | List published pages for the resolved locale         |
+| `GET`  | `/pages/{slug}` | None, `X-Tenant-ID` req | Get a published page by slug for the resolved locale |
 
 ### Pages (Tenant) — `/api/v1/cms/tenant/pages`
 
-Requires JWT authority `TENANT_OWNER` or `ADMIN`. The tenant is resolved automatically from the JWT `tenant_id` claim (no tenant path variable) — all operations are confined to the caller's schema.
+Tenant resolved from JWT `tenant_id` claim — no tenant path variable.
 
-| Method   | Path                      | Auth                       | Description                                            |
-| -------- | ------------------------- | -------------------------- | ------------------------------------------------------ |
-| `GET`    | `/tenant/pages`           | JWT `TENANT_OWNER`/`ADMIN` | List pages (paginated summary, `?limit=` & `?offset=`) |
-| `GET`    | `/tenant/pages/hierarchy` | JWT `TENANT_OWNER`/`ADMIN` | Flat list of pages for the parent-page picker          |
-| `GET`    | `/tenant/pages/{id}`      | JWT `TENANT_OWNER`/`ADMIN` | Get page by ID (all translations)                      |
-| `POST`   | `/tenant/pages`           | JWT `TENANT_OWNER`/`ADMIN` | Create a page                                          |
-| `PUT`    | `/tenant/pages/{id}`      | JWT `TENANT_OWNER`/`ADMIN` | Update a page                                          |
-| `DELETE` | `/tenant/pages/{id}`      | JWT `TENANT_OWNER`/`ADMIN` | Delete a page (published pages cannot be deleted)      |
+| Method   | Path                      | Auth                       | Description                                       |
+| -------- | ------------------------- | -------------------------- | ------------------------------------------------- |
+| `GET`    | `/tenant/pages`           | JWT `TENANT_OWNER`/`ADMIN` | List pages (paginated, `?limit=` & `?offset=`)    |
+| `GET`    | `/tenant/pages/hierarchy` | JWT `TENANT_OWNER`/`ADMIN` | Flat list for the parent-page picker              |
+| `GET`    | `/tenant/pages/{id}`      | JWT `TENANT_OWNER`/`ADMIN` | Get page by ID (all translations)                 |
+| `POST`   | `/tenant/pages`           | JWT `TENANT_OWNER`/`ADMIN` | Create a page                                     |
+| `PUT`    | `/tenant/pages/{id}`      | JWT `TENANT_OWNER`/`ADMIN` | Update a page                                     |
+| `DELETE` | `/tenant/pages/{id}`      | JWT `TENANT_OWNER`/`ADMIN` | Delete a page (published pages cannot be deleted) |
 
 ### Pages (Platform Admin) — `/api/v1/cms/admin/{tenantKey}/pages`
 
-Requires JWT authority `PLATFORM_ADMIN`. Operates cross-tenant via the `{tenantKey}` path variable.
+Cross-tenant operations via `{tenantKey}` path variable.
 
-| Method   | Path                                 | Auth                 | Description                                            |
-| -------- | ------------------------------------ | -------------------- | ------------------------------------------------------ |
-| `GET`    | `/admin/{tenantKey}/pages`           | JWT `PLATFORM_ADMIN` | List pages (paginated summary, `?limit=` & `?offset=`) |
-| `GET`    | `/admin/{tenantKey}/pages/hierarchy` | JWT `PLATFORM_ADMIN` | Flat list of pages for the parent-page picker          |
-| `GET`    | `/admin/{tenantKey}/pages/{id}`      | JWT `PLATFORM_ADMIN` | Get page by ID (all translations)                      |
-| `POST`   | `/admin/{tenantKey}/pages`           | JWT `PLATFORM_ADMIN` | Create a page                                          |
-| `PUT`    | `/admin/{tenantKey}/pages/{id}`      | JWT `PLATFORM_ADMIN` | Update a page                                          |
-| `DELETE` | `/admin/{tenantKey}/pages/{id}`      | JWT `PLATFORM_ADMIN` | Delete a page                                          |
+| Method   | Path                                 | Auth                 | Description                          |
+| -------- | ------------------------------------ | -------------------- | ------------------------------------ |
+| `GET`    | `/admin/{tenantKey}/pages`           | JWT `PLATFORM_ADMIN` | List pages (paginated)               |
+| `GET`    | `/admin/{tenantKey}/pages/hierarchy` | JWT `PLATFORM_ADMIN` | Flat list for the parent-page picker |
+| `GET`    | `/admin/{tenantKey}/pages/{id}`      | JWT `PLATFORM_ADMIN` | Get page by ID (all translations)    |
+| `POST`   | `/admin/{tenantKey}/pages`           | JWT `PLATFORM_ADMIN` | Create a page                        |
+| `PUT`    | `/admin/{tenantKey}/pages/{id}`      | JWT `PLATFORM_ADMIN` | Update a page                        |
+| `DELETE` | `/admin/{tenantKey}/pages/{id}`      | JWT `PLATFORM_ADMIN` | Delete a page                        |
 
-A page has a `slug`, an optional `parentId` (hierarchy), an optional `template`, a `status` (`DRAFT`, `PUBLISHED`, `SCHEDULED`), and one or more locale translations. An `en-US` translation is mandatory. A `PUBLISHED` page cannot be updated or deleted.
-
-See [docs/api/README.md](./docs/api/README.md) for request/response examples.
+---
 
 ## Messaging
 
-The CMS service is a **consumer** of platform lifecycle events — it does not publish page events.
+The CMS service consumes platform lifecycle events — it does not publish page events.
 
-- **Exchange**: `iqkv.events` (topic, shared across services)
+- **Exchange**: `iqkv.events` (topic)
 - **Queue**: `iqkv.cms.tenant.provisioning`
-- **Dead-letter queue**: `iqkv.cms.tenant.provisioning.dlq` (via the `iqkv.dlx` exchange)
+- **DLQ**: `iqkv.cms.tenant.provisioning.dlq` (via `iqkv.dlx`, after 3 attempts)
 
-| Routing Key      | Trigger                        | Consumer action                                |
-| ---------------- | ------------------------------ | ---------------------------------------------- |
-| `tenant.created` | New tenant provisioned by IAM  | Run Liquibase tenant migrations for the schema |
-| `tenant.updated` | Existing tenant updated by IAM | Replay (idempotent) tenant migrations          |
+| Routing Key      | Action                                         |
+| ---------------- | ---------------------------------------------- |
+| `tenant.created` | Run Liquibase tenant migrations for the schema |
+| `tenant.updated` | Replay (idempotent) tenant migrations          |
 
-`TenantProvisioningConsumer` runs the tenant Liquibase changelog against the CMS database. Rejected deliveries are not requeued immediately; after bounded retries (3 attempts) the message is dead-lettered to the DLQ. Messaging is disabled by default (`iqkv.messaging.rabbitmq.enabled=false`) and enabled per profile.
+Messaging is disabled by default (`iqkv.messaging.rabbitmq.enabled=false`) and enabled per
+profile.
+
+---
 
 ## Tech Stack
 
 - Java 25 / Spring Boot (via `com.iqkv:boot-parent-pom`)
-- MyBatis 3.x (no JPA) + PostgreSQL 17
-- Liquibase for schema migrations
-- RabbitMQ (Spring AMQP) — consumes tenant provisioning events
-- Micrometer + Prometheus
-- springdoc-openapi (Swagger UI at `/swagger-ui.html`, JSON at `/api-docs`)
+- MyBatis + PostgreSQL 17 · Liquibase (system + per-tenant migrations)
+- RabbitMQ (Spring AMQP) — tenant provisioning events only
+- Micrometer + Prometheus · springdoc-openapi
+
+---
 
 ## Prerequisites
 
@@ -103,21 +118,16 @@ The CMS service is a **consumer** of platform lifecycle events — it does not p
 ## Quick Start
 
 ```bash
-# Clone the repository
 git clone https://github.com/IQKV/foundation-cms-service.git
 cd foundation-cms-service
 
-# Install git hooks
-pnpm install
+pnpm install          # git hooks
 
-# Copy environment variables
 cp .env.example .env.local
 # Edit .env.local — defaults work for local Docker setup
 
-# Start infrastructure (PostgreSQL, RabbitMQ)
-docker compose up -d
+docker compose up -d  # PostgreSQL, RabbitMQ
 
-# Run the service (locally via IDE or CLI)
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 # → API:      http://localhost:8080
 # → Actuator: http://localhost:8081/actuator/health
@@ -138,87 +148,74 @@ docker compose up -d
 | `RABBITMQ_USERNAME`             | `svc_cms_rmq`                       | RabbitMQ user                                                          |
 | `RABBITMQ_PASSWORD`             | `svc_cms_rmq`                       | RabbitMQ password                                                      |
 | `JWT_JWKS_URI`                  | _(blank)_                           | IAM JWKS endpoint (K8s); mutually exclusive with `JWT_PUBLIC_KEY_PATH` |
-| `JWT_PUBLIC_KEY_PATH`           | `classpath:keys/public.pem`         | Public key for validating IAM-issued JWTs (local dev / tests)          |
-| `ROLLOUT_MODE`                  | `MULTI_TENANT`                      | Platform mode: `MULTI_TENANT` or `SINGLE_TENANT`                       |
+| `JWT_PUBLIC_KEY_PATH`           | `classpath:keys/public.pem`         | RS256 public key (local dev / tests)                                   |
+| `ROLLOUT_MODE`                  | `MULTI_TENANT`                      | `MULTI_TENANT` or `SINGLE_TENANT`                                      |
 | `DEFAULT_TENANT_KEY`            | `platform`                          | Default tenant key for `SINGLE_TENANT` mode                            |
 | `DEFAULT_TENANT_NAME`           | `Acme Corp.`                        | Display name for the default tenant                                    |
-| `BILLING_SERVICE_URI`           | `http://foundation-billing-service` | Billing service base URL for plan catalog refresh                      |
+| `BILLING_SERVICE_URI`           | `http://foundation-billing-service` | Billing service base URL for plan catalog                              |
 | `BILLING_PLAN_REFRESH_INTERVAL` | `PT10M`                             | Plan catalog cache refresh cadence (ISO-8601)                          |
 
-Copy `.env.example` to `.env.local` (or `.env.uat` / `.env.prd`) and fill in production values.
+> Copy `.env.example` to `.env.local` / `.env.uat` / `.env.prd` and fill in values per environment.
 
 ## Maven Commands
 
 ```bash
-# Build and test (skip Checkstyle during development)
-./mvnw clean verify -Dcheckstyle.skip=true
-
-# Run tests only
-./mvnw test -Dcheckstyle.skip=true
-
-# Explicit Checkstyle check
-./mvnw checkstyle:check
-
-# Coverage report → target/site/jacoco/index.html
-./mvnw jacoco:report
-
-# Production build
-./mvnw clean package -Pproduction
+./mvnw clean verify -Dcheckstyle.skip=true   # Build and test
+./mvnw test -Dcheckstyle.skip=true           # Tests only
+./mvnw checkstyle:check                       # Explicit style check
+./mvnw jacoco:report                          # Coverage → target/site/jacoco/
+./mvnw clean package -Pproduction            # Production build
 ```
 
 ## Docker
 
 ```bash
-# Build image
-docker build -t iqkv/foundation-cms-service:latest .
+# Infrastructure only (run service from IDE)
+docker compose up -d
 
-# Run full stack (CMS Service + Infrastructure)
+# Full stack including service container
+docker build -t iqkv/foundation-cms-service:latest .
 docker compose -f compose.container.yaml up -d
 ```
 
-The Dockerfile uses a multi-stage build: Maven compiles in `eclipse-temurin:25-jdk-alpine`, the runtime stage uses `eclipse-temurin:25-jre-alpine` with a non-root `appuser` and layered JAR extraction for optimal cache reuse.
-
-Note: The root `compose.yaml` is for development purposes only and is self-contained. It starts all required external services but excludes the CMS Service itself, which should be run locally in your IDE for a better development experience.
-
 ## Monitoring
-
-Metrics are provided by Spring Boot Actuator + Micrometer (`micrometer-registry-prometheus`) — standard JVM, HTTP server, DataSource and connection-pool instrumentation. No custom business metrics are registered.
 
 | Endpoint                   | Description                 |
 | -------------------------- | --------------------------- |
 | `GET /actuator/health`     | Liveness + readiness probes |
 | `GET /actuator/info`       | Build and app metadata      |
-| `GET /actuator/metrics`    | Application metrics         |
 | `GET /actuator/prometheus` | Prometheus scrape endpoint  |
-| `GET /swagger-ui.html`     | API documentation           |
+| `GET /swagger-ui.html`     | Swagger UI                  |
+
+Standard JVM, HTTP server, and connection-pool metrics via Micrometer. No custom business
+metrics.
 
 ## Project Structure
 
 ```
 src/main/java/com/iqkv/foundation/cmsservice/
-├── CmsApplication.java     # Spring Boot entry point
-├── page/                   # Page management — CRUD, publishing status, multi-language, hierarchical structure
-│   ├── dto/                # PageDtos, PageDtoMapper, PageSummaryRow, PageHierarchyRow
-│   ├── Page.java           # Page entity
-│   ├── PageTranslation.java # Page translation entity (locale + SEO fields)
-│   ├── PageStatus.java     # DRAFT | PUBLISHED | SCHEDULED
-│   ├── PageService.java    # Page service interface
-│   ├── PageServiceImpl.java # Page service implementation (locale fallback chain)
-│   ├── PageMapper.java     # MyBatis mapper interface
-│   ├── PageRestResource.java       # Public read API (X-Tenant-ID)
-│   ├── TenantPageRestResource.java # Tenant-scoped management API (JWT tenant_id)
-│   └── AdminPageRestResource.java  # Platform-admin management API (tenantKey path)
-├── tenancy/                # TenantExtractionFilter — resolves tenant from X-Tenant-ID / JWT claim
-├── shared/                 # Exceptions (PageNotFoundException, InvalidPlatformModeException, ...)
-└── infrastructure/         # Spring config, security, MyBatis, RabbitMQ setup
+├── CmsApplication.java
+├── page/                         # Page management bounded context (flat layout)
+│   ├── Page.java / PageTranslation.java / PageStatus.java
+│   ├── PageService.java / PageServiceImpl.java
+│   ├── PageMapper.java           # MyBatis mapper
+│   ├── PageRestResource.java     # Public read API
+│   ├── TenantPageRestResource.java # Tenant-scoped management
+│   ├── AdminPageRestResource.java  # Platform-admin management
+│   └── dto/                      # PageDtos, PageDtoMapper, summary/hierarchy rows
+├── tenancy/                      # TenantExtractionFilter (X-Tenant-ID / JWT claim)
+├── shared/                       # Exceptions (PageNotFoundException, ...)
+└── infrastructure/               # Spring config, security, MyBatis, RabbitMQ setup
 ```
 
-## Contributing
+> See [AGENTS.md](AGENTS.md) for repository structure, development patterns, and agent guidelines.
 
-Please read our [Contributing Guidelines](.github/CONTRIBUTING.md) and [Code of Conduct](.github/CODE_OF_CONDUCT.md).
-
-> See [AGENTS.md](AGENTS.md) for repository structure, DDD patterns, and agent guidelines.
+---
 
 ## License
 
-This project is licensed under the Apache License. See the [LICENSE](LICENSE) file for details.
+Apache License 2.0 — see [LICENSE](LICENSE).
+
+## Contributing
+
+[Contributing Guidelines](.github/CONTRIBUTING.md) · [Code of Conduct](.github/CODE_OF_CONDUCT.md)
